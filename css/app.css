@@ -1,0 +1,25 @@
+/* Custom scrollbars */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(155, 154, 151, 0.3); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(155, 154, 151, 0.5); }
+
+/* Editable text placeholders */
+[contenteditable]:empty:before {
+    content: attr(data-placeholder);
+    color: #9B9A97;
+    pointer-events: none;
+    display: block;
+}
+.dark [contenteditable]:empty:before { color: #5A5A5A; }
+[contenteditable]:focus { outline: none; }
+
+/* Page cover gradients */
+.cover-aurora { background: linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%); }
+.cover-sunset { background: linear-gradient(120deg, #f6d365 0%, #fda085 100%); }
+.cover-forest { background: linear-gradient(135deg, #d4fc79 0%, #96e6a1 100%); }
+.cover-midnight { background: linear-gradient(135deg, #2b5876 0%, #4e4376 100%); }
+.cover-rose { background: linear-gradient(120deg, #ff9a9e 0%, #fecfef 99%, #fecfef 100%); }
+.cover-slate { background: linear-gradient(135deg, #606c88 0%, #3f4c6b 100%); }
+.cover-ocean { background: linear-gradient(135deg, #0093E9 0%, #80D0C7 100%); }
+.cover-lavender { background: linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%); }
