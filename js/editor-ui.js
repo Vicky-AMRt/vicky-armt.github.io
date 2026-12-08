@@ -461,6 +461,11 @@
             }
 
             container.innerHTML = '';
+            container.classList.remove('space-y-2');
+            container.style.display = 'grid';
+            container.style.gridTemplateColumns = 'repeat(12, minmax(0, 1fr))';
+            container.style.columnGap = '1rem';
+            container.style.rowGap = '0.5rem';
             let numberedIndex = 0;
 
             page.blocks.forEach((block, idx) => {
@@ -469,11 +474,19 @@
 
                 const row = document.createElement('div');
                 row.dataset.blockId = block.id;
-                row.className = 'group/block relative flex items-start gap-1.5 rounded-lg transition-colors';
+                row.className = 'group/block relative flex items-start gap-1.5 rounded-lg transition-colors min-w-0';
+                setBlockGridWidth(row, block);
+                row.addEventListener('dragover', (event) => handleBlockDragOver(event, row));
+                row.addEventListener('dragleave', () => row.classList.remove('ring-2', 'ring-indigo-400'));
+                row.addEventListener('drop', (event) => handleBlockDrop(event, block.id, row));
 
                 const gutter = document.createElement('div');
-                gutter.className = 'opacity-0 group-hover/block:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 pt-1 select-none shrink-0 transition-opacity';
+                gutter.className = 'opacity-0 group-hover/block:opacity-100 focus-within:opacity-100 flex flex-col items-center gap-0.5 pt-1 select-none shrink-0 transition-opacity';
                 gutter.innerHTML = `
+                    <button type="button" draggable="true" ondragstart="startBlockDrag(event, '${block.id}')" ondragend="finishBlockDrag()" title="Drag to move block"
+                        class="p-1 rounded cursor-grab active:cursor-grabbing hover:bg-notion-hover dark:hover:bg-notion-darkHover text-notion-muted hover:text-notion-text dark:hover:text-notion-darkText">
+                        <i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i>
+                    </button>
                     <button type="button" onclick="insertBlockAfter('${block.id}', 'text')" title="Add block below"
                         class="p-1 rounded hover:bg-notion-hover dark:hover:bg-notion-darkHover text-notion-muted hover:text-notion-text dark:hover:text-notion-darkText">
                         <i data-lucide="plus" class="w-3.5 h-3.5"></i>
@@ -611,14 +624,26 @@
                 const rightActions = document.createElement('div');
                 rightActions.className = 'opacity-0 group-hover/block:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 pt-1 select-none shrink-0 transition-opacity';
                 rightActions.innerHTML = `
-                    <button type="button" onclick="duplicateBlock('${block.id}')" title="Duplicate block"
-                        class="p-1 rounded hover:bg-notion-hover dark:hover:bg-notion-darkHover text-notion-muted hover:text-notion-text dark:hover:text-notion-darkText">
-                        <i data-lucide="copy" class="w-3 h-3"></i>
-                    </button>
-                    <button type="button" onclick="deleteBlock('${block.id}')" title="Delete block"
-                        class="p-1 rounded hover:bg-red-500/15 text-notion-muted hover:text-red-500">
-                        <i data-lucide="trash-2" class="w-3 h-3"></i>
-                    </button>
+                        <button type="button" onclick="setBlockLayoutWidth('${block.id}', 'full')" title="Full width"
+                            class="p-1 rounded ${block.layoutWidth !== 'half' && block.layoutWidth !== 'third' ? 'text-indigo-600 dark:text-indigo-400' : 'text-notion-muted'} hover:bg-notion-hover dark:hover:bg-notion-darkHover">
+                            <i data-lucide="rectangle-horizontal" class="w-3 h-3"></i>
+                        </button>
+                        <button type="button" onclick="setBlockLayoutWidth('${block.id}', 'half')" title="Half width"
+                            class="p-1 rounded ${block.layoutWidth === 'half' ? 'text-indigo-600 dark:text-indigo-400' : 'text-notion-muted'} hover:bg-notion-hover dark:hover:bg-notion-darkHover">
+                            <i data-lucide="columns-2" class="w-3 h-3"></i>
+                        </button>
+                        <button type="button" onclick="setBlockLayoutWidth('${block.id}', 'third')" title="One-third width"
+                            class="p-1 rounded ${block.layoutWidth === 'third' ? 'text-indigo-600 dark:text-indigo-400' : 'text-notion-muted'} hover:bg-notion-hover dark:hover:bg-notion-darkHover">
+                            <i data-lucide="columns-3" class="w-3 h-3"></i>
+                        </button>
+                        <button type="button" onclick="duplicateBlock('${block.id}')" title="Duplicate block"
+                            class="p-1 rounded hover:bg-notion-hover dark:hover:bg-notion-darkHover text-notion-muted hover:text-notion-text dark:hover:text-notion-darkText">
+                            <i data-lucide="copy" class="w-3 h-3"></i>
+                        </button>
+                        <button type="button" onclick="deleteBlock('${block.id}')" title="Delete block"
+                            class="p-1 rounded hover:bg-red-500/15 text-notion-muted hover:text-red-500">
+                            <i data-lucide="trash-2" class="w-3 h-3"></i>
+                        </button>
                 `;
 
                 row.append(gutter, contentWrap, rightActions);
@@ -749,6 +774,72 @@
             touchPage(page);
             renderBlocks();
         }
+
+        function setBlockGridWidth(element, block) {
+            const spanByWidth = { full: 12, half: 6, third: 4 };
+            const span = spanByWidth[block.layoutWidth] || 12;
+            element.style.gridColumn = window.innerWidth < 768 ? 'span 12 / span 12' : `span ${span} / span ${span}`;
+        }
+
+        function setBlockLayoutWidth(blockId, width) {
+            const page = getActivePage();
+            const block = page?.blocks.find(item => item.id === blockId);
+            if (!block || !['full', 'half', 'third'].includes(width)) return;
+            block.layoutWidth = width;
+            touchPage(page);
+            renderBlocks();
+        }
+
+        function startBlockDrag(event, blockId) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', blockId);
+            event.currentTarget.closest('[data-block-id]')?.classList.add('opacity-50');
+        }
+
+        function finishBlockDrag() {
+            document.querySelectorAll('[data-block-id].opacity-50').forEach(element => element.classList.remove('opacity-50'));
+            document.querySelectorAll('[data-block-id].ring-2').forEach(element => element.classList.remove('ring-2', 'ring-indigo-400'));
+        }
+
+        function handleBlockDragOver(event, target) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            target.classList.add('ring-2', 'ring-indigo-400');
+        }
+
+        function handleBlockDrop(event, targetBlockId, targetElement) {
+            event.preventDefault();
+            event.stopPropagation();
+            const draggedBlockId = event.dataTransfer.getData('text/plain');
+            const rect = targetElement.getBoundingClientRect();
+            const horizontalLayout = rect.width < (document.getElementById('blocks-container')?.getBoundingClientRect().width || rect.width) * 0.8;
+            const after = horizontalLayout
+                ? event.clientX > rect.left + rect.width / 2
+                : event.clientY > rect.top + rect.height / 2;
+            moveBlockTo(draggedBlockId, targetBlockId, after);
+            finishBlockDrag();
+        }
+
+        function moveBlockTo(blockId, targetBlockId, after) {
+            const page = getActivePage();
+            if (!page || blockId === targetBlockId) return;
+            const fromIndex = page.blocks.findIndex(block => block.id === blockId);
+            const targetIndex = page.blocks.findIndex(block => block.id === targetBlockId);
+            if (fromIndex < 0 || targetIndex < 0) return;
+
+            const [movingBlock] = page.blocks.splice(fromIndex, 1);
+            const adjustedTarget = page.blocks.findIndex(block => block.id === targetBlockId);
+            page.blocks.splice(adjustedTarget + (after ? 1 : 0), 0, movingBlock);
+            touchPage(page);
+            renderBlocks();
+        }
+
+        window.addEventListener('resize', () => {
+            document.querySelectorAll('#blocks-container [data-block-id]').forEach(element => {
+                const block = getActivePage()?.blocks.find(item => item.id === element.dataset.blockId);
+                if (block) setBlockGridWidth(element, block);
+            });
+        });
 
         function duplicateBlock(blockId) {
             const page = getActivePage();
