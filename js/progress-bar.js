@@ -2,8 +2,34 @@
         // Progress Bar widget: Manual sliders, This Page, Selected Pages, & Tasks
         // =========================================================================
 
+        function computeDateRangeProgressMetrics(block) {
+            const startDate = block.startDate || toDateKey(new Date());
+            const targetDate = block.targetDate || addDaysToDateKey(new Date(), 30);
+            const start = parseDateKey(startDate);
+            const target = parseDateKey(targetDate);
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const total = Math.max(1, Math.round((target.getTime() - start.getTime()) / 86400000));
+            const completed = Math.min(total, Math.max(0, Math.round((today.getTime() - start.getTime()) / 86400000)));
+            const pct = Math.round((completed / total) * 100);
+
+            return {
+                mode: 'date_range',
+                pct,
+                completed,
+                total,
+                startDate,
+                targetDate,
+                fractionLabel: `${completed} / ${total} days`
+            };
+        }
+
         function computeProgressMetrics(block, activePage) {
             const mode = block.mode || 'manual';
+
+            if (mode === 'date_range') {
+                return computeDateRangeProgressMetrics(block);
+            }
 
             if (mode === 'page_todos') {
                 const pageTodos = (activePage?.blocks || []).filter(b => b.type === 'todo');
@@ -90,6 +116,7 @@
             const metrics = computeProgressMetrics(block, activePage);
             const mode = metrics.mode;
             const isLinkedMode = mode === 'page_todos' || mode === 'selected_pages' || mode === 'selected_tasks';
+            const isDateMode = mode === 'date_range';
             const maxVal = Math.max(1, Number(block.max) || 100);
             const curVal = Math.min(maxVal, Math.max(0, Number(block.current) || 0));
             const colorKey = block.color || 'indigo';
@@ -100,7 +127,7 @@
                 const modeSelectorHtml = `
                     <div class="space-y-2">
                         <div class="text-[11px] font-semibold uppercase tracking-wider text-notion-muted">Advancement Mode</div>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                             <button type="button" onclick="setProgressMode('${block.id}', 'manual')"
                                 class="px-2.5 py-2 rounded-lg border text-left transition-colors ${
                                     mode === 'manual'
@@ -137,6 +164,15 @@
                                 <div class="text-xs">Specific Tasks</div>
                                 <div class="text-[10px] opacity-75 font-normal">Individual items</div>
                             </button>
+                            <button type="button" onclick="setProgressMode('${block.id}', 'date_range')"
+                                class="px-2.5 py-2 rounded-lg border text-left transition-colors ${
+                                    mode === 'date_range'
+                                        ? 'border-indigo-500 bg-indigo-500/10 text-notion-text dark:text-notion-darkText font-semibold'
+                                        : 'border-notion-border dark:border-notion-darkBorder bg-white dark:bg-zinc-800/70 text-notion-muted hover:text-notion-text dark:hover:text-notion-darkText'
+                                }">
+                                <div class="text-xs">Date Range</div>
+                                <div class="text-[10px] opacity-75 font-normal">Advance over time</div>
+                            </button>
                         </div>
                     </div>
                 `;
@@ -155,6 +191,26 @@
                                     <span>Target / Max:</span>
                                     <input type="number" min="1" value="${maxVal}" onchange="updateProgressBounds('${block.id}', null, this.value)"
                                         class="w-20 px-2 py-1 rounded border border-notion-border dark:border-notion-darkBorder bg-white dark:bg-zinc-800 text-notion-text dark:text-notion-darkText font-mono">
+                                </label>
+                            </div>
+                        </div>
+                    `;
+                } else if (mode === 'date_range') {
+                    const startDate = block.startDate || toDateKey(new Date());
+                    const targetDate = block.targetDate || addDaysToDateKey(new Date(), 30);
+                    configPanelHtml = `
+                        <div class="pt-3 border-t border-notion-border/70 dark:border-notion-darkBorder/70 space-y-3 text-xs">
+                            ${modeSelectorHtml}
+                            <div class="flex flex-wrap items-center gap-3 pt-1">
+                                <label class="flex items-center gap-1.5 text-notion-muted">
+                                    <span>Start date:</span>
+                                    <input type="date" value="${escapeHtml(startDate)}" onchange="updateProgressDateRange('${block.id}', 'startDate', this.value)"
+                                        class="px-2 py-1 rounded border border-notion-border dark:border-notion-darkBorder bg-white dark:bg-zinc-800 text-notion-text dark:text-notion-darkText">
+                                </label>
+                                <label class="flex items-center gap-1.5 text-notion-muted">
+                                    <span>Target date:</span>
+                                    <input type="date" value="${escapeHtml(targetDate)}" onchange="updateProgressDateRange('${block.id}', 'targetDate', this.value)"
+                                        class="px-2 py-1 rounded border border-notion-border dark:border-notion-darkBorder bg-white dark:bg-zinc-800 text-notion-text dark:text-notion-darkText">
                                 </label>
                             </div>
                         </div>
@@ -333,6 +389,13 @@
                         }</span>
                     </button>
                 `;
+            } else if (isDateMode) {
+                footerStatusHtml = `
+                    <div data-progress-dates class="flex items-center gap-1.5 text-[11px] text-notion-muted">
+                        <i data-lucide="calendar-range" class="w-3.5 h-3.5"></i>
+                        <span>${escapeHtml(metrics.startDate)} to ${escapeHtml(metrics.targetDate)}</span>
+                    </div>
+                `;
             } else {
                 footerStatusHtml = `
                     <div class="flex items-center gap-2.5 flex-1 min-w-[180px]">
@@ -390,6 +453,11 @@
             if (!block) return;
 
             block.mode = nextMode;
+            if (nextMode === 'date_range') {
+                const today = toDateKey(new Date());
+                if (!block.startDate) block.startDate = today;
+                if (!block.targetDate) block.targetDate = addDaysToDateKey(new Date(), 30);
+            }
             if (nextMode === 'selected_pages' && !Array.isArray(block.linkedPageIds)) {
                 block.linkedPageIds = [];
             }
@@ -399,6 +467,36 @@
             block.editing = true;
             touchPage(page);
             renderBlocks();
+        }
+
+        function updateProgressDateRange(blockId, field, value) {
+            const page = getActivePage();
+            const block = page?.blocks.find(b => b.id === blockId);
+            if (!block || !['startDate', 'targetDate'].includes(field) || !value) return;
+            block[field] = value;
+            touchPage(page);
+            renderBlocks();
+        }
+
+        function updateDateProgressWidgets() {
+            const page = getActivePage();
+            if (!page) return;
+            page.blocks.filter(block => block.type === 'progress' && block.mode === 'date_range').forEach(block => {
+                const wrapper = document.querySelector(`[data-block-id="${block.id}"]`);
+                if (!wrapper) return;
+                const metrics = computeDateRangeProgressMetrics(block);
+                const pct = wrapper.querySelector('[data-progress-pct]');
+                const fraction = wrapper.querySelector('[data-progress-frac]');
+                const fill = wrapper.querySelector('[data-progress-fill]');
+                if (pct) pct.textContent = `${metrics.pct}%`;
+                if (fraction) fraction.textContent = metrics.fractionLabel;
+                if (fill) fill.style.width = `${metrics.pct}%`;
+            });
+        }
+
+        function startDateProgressTicker() {
+            updateDateProgressWidgets();
+            setInterval(updateDateProgressWidgets, 60000);
         }
 
         function toggleProgressLinkedPage(blockId, targetPageId) {

@@ -1249,6 +1249,7 @@
             toggleSidebar(Boolean(workspaceState.sidebarOpen));
             renderAll();
             startCountdownTicker();
+            startDateProgressTicker();
         }
 
         if (document.readyState === 'loading') {

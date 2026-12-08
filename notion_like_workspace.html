@@ -2454,28 +2454,79 @@
         // 7. PROGRESS BAR WIDGET ('progress')
         // ==========================================
 
+        function computeDateRangeProgressMetrics(block) {
+            const startDate = block.startDate || toDateKey(new Date());
+            const targetDate = block.targetDate || addDaysToDateKey(new Date(), 30);
+            const start = parseDateKey(startDate);
+            const target = parseDateKey(targetDate);
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const total = Math.max(1, Math.round((target.getTime() - start.getTime()) / 86400000));
+            const completed = Math.min(total, Math.max(0, Math.round((today.getTime() - start.getTime()) / 86400000)));
+            const pct = Math.round((completed / total) * 100);
+            return { pct, completed, total, startDate, targetDate, fractionLabel: `${completed} / ${total} days` };
+        }
+
         function buildProgressWidget(block) {
             const container = document.createElement('div');
             container.className = 'my-3';
 
+            const dateMode = block.mode === 'date_range';
             const maxVal = Math.max(1, Number(block.max) || 100);
             const curVal = Math.min(maxVal, Math.max(0, Number(block.current) || 0));
-            const pct = Math.round((curVal / maxVal) * 100);
+            const dateMetrics = dateMode ? computeDateRangeProgressMetrics(block) : null;
+            const pct = dateMetrics?.pct ?? Math.round((curVal / maxVal) * 100);
+            const displayCurrent = dateMetrics?.completed ?? curVal;
+            const displayMax = dateMetrics?.total ?? maxVal;
             const colorKey = block.color || 'indigo';
             const theme = PROGRESS_COLORS[colorKey] || PROGRESS_COLORS.indigo;
+
+            const editControls = block.editing ? `
+                <div class="pt-2.5 border-t border-notion-border/70 dark:border-notion-darkBorder space-y-3 text-xs">
+                    <div class="inline-flex rounded-lg border border-notion-border dark:border-notion-darkBorder overflow-hidden">
+                        <button type="button" onclick="setProgressMode('${block.id}', 'manual')"
+                            class="px-3 py-1.5 ${!dateMode ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold' : 'bg-white dark:bg-zinc-800 text-notion-muted'}">Manual</button>
+                        <button type="button" onclick="setProgressMode('${block.id}', 'date_range')"
+                            class="px-3 py-1.5 ${dateMode ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold' : 'bg-white dark:bg-zinc-800 text-notion-muted'}">Date Range</button>
+                    </div>
+                    ${dateMode ? `
+                        <div class="flex flex-wrap items-center gap-3">
+                            <label class="flex items-center gap-1.5 text-notion-muted">Start date:
+                                <input type="date" value="${escapeHtml(dateMetrics.startDate)}" onchange="updateProgressDateRange('${block.id}', 'startDate', this.value)"
+                                    class="px-2 py-1 rounded border border-notion-border dark:border-notion-darkBorder bg-white dark:bg-zinc-800 text-notion-text dark:text-notion-darkText">
+                            </label>
+                            <label class="flex items-center gap-1.5 text-notion-muted">Target date:
+                                <input type="date" value="${escapeHtml(dateMetrics.targetDate)}" onchange="updateProgressDateRange('${block.id}', 'targetDate', this.value)"
+                                    class="px-2 py-1 rounded border border-notion-border dark:border-notion-darkBorder bg-white dark:bg-zinc-800 text-notion-text dark:text-notion-darkText">
+                            </label>
+                        </div>
+                    ` : `
+                        <div class="flex flex-wrap items-center gap-3">
+                            <label class="flex items-center gap-1.5 text-notion-muted">Current:
+                                <input type="number" min="0" value="${curVal}" onchange="updateProgressBounds('${block.id}', this.value, null)"
+                                    class="w-20 px-2 py-1 rounded border border-notion-border dark:border-notion-darkBorder bg-white dark:bg-zinc-800 font-mono">
+                            </label>
+                            <label class="flex items-center gap-1.5 text-notion-muted">Target / Max:
+                                <input type="number" min="1" value="${maxVal}" onchange="updateProgressBounds('${block.id}', null, this.value)"
+                                    class="w-20 px-2 py-1 rounded border border-notion-border dark:border-notion-darkBorder bg-white dark:bg-zinc-800 font-mono">
+                            </label>
+                        </div>
+                    `}
+                </div>
+            ` : '';
 
             container.innerHTML = `
                 <div class="p-4 rounded-xl border border-notion-border dark:border-notion-darkBorder bg-white dark:bg-notion-darkSidebar/70 shadow-sm space-y-3">
                     <!-- Top Header Row -->
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2 min-w-0 flex-1">
-                            <span class="px-2 py-0.5 rounded-md font-mono text-xs font-bold ${theme.badge} ${theme.text} shrink-0">${pct}%</span>
+                            <span data-progress-pct class="px-2 py-0.5 rounded-md font-mono text-xs font-bold ${theme.badge} ${theme.text} shrink-0">${pct}%</span>
                             <div contenteditable="true" onblur="updateProgressTitle('${block.id}', this.innerText)"
                                 class="font-semibold text-sm text-notion-text dark:text-notion-darkText truncate">${escapeHtml(block.title || 'Goal Progress')}</div>
                         </div>
 
                         <div class="flex items-center gap-2 shrink-0">
-                            <span class="font-mono text-xs text-notion-muted dark:text-notion-darkMuted">${curVal} / ${maxVal}</span>
+                            <span data-progress-frac class="font-mono text-xs text-notion-muted dark:text-notion-darkMuted">${dateMetrics?.fractionLabel || `${curVal} / ${maxVal}`}</span>
                             <button type="button" onclick="toggleProgressEdit('${block.id}')"
                                 class="px-2 py-0.5 text-[11px] font-medium rounded border border-notion-border dark:border-notion-darkBorder hover:bg-notion-hover dark:hover:bg-notion-darkHover transition-colors">
                                 ${block.editing ? 'Done' : 'Configure'}
@@ -2485,18 +2536,23 @@
 
                     <!-- Animated Progress Bar -->
                     <div class="w-full h-3 rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden p-0.5">
-                        <div class="h-full rounded-full ${theme.bar} transition-all duration-300 ease-out" style="width: ${pct}%"></div>
+                        <div data-progress-fill class="h-full rounded-full ${theme.bar} transition-all duration-300 ease-out" style="width: ${pct}%"></div>
                     </div>
 
                     <!-- Quick Interactive Range Slider + Optional Detailed Inputs -->
                     <div class="flex flex-wrap items-center justify-between gap-3 pt-0.5">
-                        <div class="flex items-center gap-2.5 flex-1 min-w-[180px]">
+                        ${dateMode ? `
+                            <div data-progress-dates class="flex items-center gap-1.5 text-[11px] text-notion-muted">
+                                <i data-lucide="calendar-range" class="w-3.5 h-3.5"></i>
+                                <span>${escapeHtml(dateMetrics.startDate)} to ${escapeHtml(dateMetrics.targetDate)}</span>
+                            </div>
+                        ` : `<div class="flex items-center gap-2.5 flex-1 min-w-[180px]">
                             <span class="text-[11px] text-notion-muted shrink-0">Adjust:</span>
                             <input type="range" min="0" max="${maxVal}" value="${curVal}"
                                 oninput="updateProgressSliderLive('${block.id}', this.value)"
                                 onchange="commitProgressValue('${block.id}', this.value)"
                                 class="w-full h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-zinc-800 dark:accent-zinc-200">
-                        </div>
+                            </div>`}
 
                         <!-- Color Swatches -->
                         <div class="flex items-center gap-1.5">
@@ -2507,23 +2563,55 @@
                         </div>
                     </div>
 
-                    ${block.editing ? `
-                        <div class="pt-2.5 border-t border-notion-border/70 dark:border-notion-darkBorder/70 flex flex-wrap items-center gap-3 text-xs">
-                            <label class="flex items-center gap-1.5 text-notion-muted">
-                                <span>Current:</span>
-                                <input type="number" min="0" value="${curVal}" onchange="updateProgressBounds('${block.id}', this.value, null)"
-                                    class="w-20 px-2 py-1 rounded border border-notion-border dark:border-notion-darkBorder bg-white dark:bg-zinc-800 text-notion-text dark:text-notion-darkText font-mono">
-                            </label>
-                            <label class="flex items-center gap-1.5 text-notion-muted">
-                                <span>Target / Max:</span>
-                                <input type="number" min="1" value="${maxVal}" onchange="updateProgressBounds('${block.id}', null, this.value)"
-                                    class="w-20 px-2 py-1 rounded border border-notion-border dark:border-notion-darkBorder bg-white dark:bg-zinc-800 text-notion-text dark:text-notion-darkText font-mono">
-                            </label>
-                        </div>
-                    ` : ''}
+                    ${editControls}
                 </div>
             `;
             return container;
+        }
+
+        function setProgressMode(blockId, mode) {
+            const page = getActivePage();
+            const block = page?.blocks.find(item => item.id === blockId);
+            if (!block) return;
+            block.mode = mode;
+            if (mode === 'date_range') {
+                const today = toDateKey(new Date());
+                if (!block.startDate) block.startDate = today;
+                if (!block.targetDate) block.targetDate = addDaysToDateKey(new Date(), 30);
+            }
+            block.editing = true;
+            touchPage(page);
+            renderBlocks();
+        }
+
+        function updateProgressDateRange(blockId, field, value) {
+            const page = getActivePage();
+            const block = page?.blocks.find(item => item.id === blockId);
+            if (!block || !['startDate', 'targetDate'].includes(field) || !value) return;
+            block[field] = value;
+            touchPage(page);
+            renderBlocks();
+        }
+
+        function updateDateProgressWidgets() {
+            const page = getActivePage();
+            if (!page) return;
+            page.blocks.filter(block => block.type === 'progress' && block.mode === 'date_range').forEach(block => {
+                const wrapper = document.querySelector(`[data-block-id="${block.id}"]`);
+                if (!wrapper) return;
+                const metrics = computeDateRangeProgressMetrics(block);
+                const pct = wrapper.querySelector('[data-progress-pct]');
+                const fraction = wrapper.querySelector('[data-progress-frac]');
+                const fill = wrapper.querySelector('[data-progress-fill]');
+                if (pct) pct.textContent = `${metrics.pct}%`;
+                if (fraction) fraction.textContent = metrics.fractionLabel;
+                if (fill) fill.style.width = `${metrics.pct}%`;
+            });
+        }
+
+        function startDateProgressTicker() {
+            updateDateProgressWidgets();
+            setInterval(updateDateProgressWidgets, 60000);
         }
 
         function updateProgressSliderLive(blockId, val) {
@@ -3176,6 +3264,7 @@
 
             if (countdownIntervalId) clearInterval(countdownIntervalId);
             countdownIntervalId = setInterval(updateAllCountdowns, 1000);
+            startDateProgressTicker();
         });
     </script>
 </body>
