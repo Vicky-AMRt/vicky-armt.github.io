@@ -23,3 +23,76 @@
 .cover-slate { background: linear-gradient(135deg, #606c88 0%, #3f4c6b 100%); }
 .cover-ocean { background: linear-gradient(135deg, #0093E9 0%, #80D0C7 100%); }
 .cover-lavender { background: linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%); }
+
+/* =========================================================================
+   Free block resizing (width + height of any block)
+   ========================================================================= */
+
+/* Resize handles: right edge, bottom edge and bottom-right corner */
+.block-resize-handle { position: absolute; z-index: 15; touch-action: none; opacity: 0; transition: opacity .12s, background-color .12s; }
+.group\/block:hover > .block-resize-handle,
+.block-resizing > .block-resize-handle { opacity: 1; }
+.block-resize-e  { top: 0; bottom: 0; right: -5px; width: 10px; }
+.block-resize-s  { left: 0; right: 0; bottom: -5px; height: 10px; }
+.block-resize-se { right: -7px; bottom: -7px; width: 16px; height: 16px; z-index: 16; }
+.block-resize-e:hover, .block-resize-s:hover, .block-resizing > .block-resize-e, .block-resizing > .block-resize-s { background: rgba(99, 102, 241, .35); border-radius: 9999px; }
+.block-resize-se::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px;
+    border-right: 2px solid #6366f1; border-bottom: 2px solid #6366f1; border-bottom-right-radius: 3px; }
+.block-resizing { outline: 2px solid rgba(99, 102, 241, .6); outline-offset: 1px; user-select: none; }
+.block-size-badge { position: absolute; right: 0; bottom: -26px; z-index: 30; padding: 2px 8px; border-radius: 6px;
+    background: #18181b; color: #fff; font: 500 11px/1.4 'JetBrains Mono', monospace; pointer-events: none; white-space: nowrap; }
+
+/* A hovered block rises above its neighbours so its toolbar/handles are reachable */
+[data-block-id]:hover { z-index: 5 !important; }
+.block-resizing { z-index: 6 !important; }
+
+/* Sized blocks: the side controls float over the block instead of reserving width,
+   so a block can be as narrow as you like. */
+.block-sized { align-items: stretch !important; gap: 0 !important; }
+.block-sized > .block-gutter { position: absolute; left: -28px; top: 0; z-index: 14; }
+.block-sized > .block-actions { position: absolute; right: 0; top: -28px; z-index: 14; padding: 2px 4px;
+    border-radius: 8px; background: #fff; border: 1px solid #E9E9E7; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.dark .block-sized > .block-actions { background: #202020; border-color: #2F2F2F; }
+.block-sized > .block-content { min-width: 0; overflow: auto; }
+.block-sized > .block-content > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+
+/* Custom height: content fills the box, extra content scrolls */
+.has-custom-h > .block-content { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.has-custom-h > .block-content > * { flex: 1 1 auto; min-height: 0; }
+/* widgets (wrapper div -> card) stretch their card to the full height */
+.has-custom-h:is([data-block-type=image],[data-block-type=progress],[data-block-type=calendar],[data-block-type=database],
+                 [data-block-type=link],[data-block-type=video],[data-block-type=countdown],[data-block-type=daycounter],
+                 [data-block-type=code]) > .block-content > div { display: flex; flex-direction: column; }
+.has-custom-h:is([data-block-type=image],[data-block-type=progress],[data-block-type=calendar],[data-block-type=database],
+                 [data-block-type=link],[data-block-type=video],[data-block-type=countdown],[data-block-type=daycounter]) > .block-content > div > :first-child { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.has-custom-h[data-block-type=code] > .block-content > div > [contenteditable] { flex: 1 1 auto; overflow: auto; }
+
+/* Images: fill the box exactly, cropping to cover */
+.has-custom-w[data-block-type=image] figure { max-width: none !important; width: 100% !important; margin: 0 !important; }
+.has-custom-h[data-block-type=image] figure { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.has-custom-h[data-block-type=image] figure > div.relative { flex: 1 1 0; min-height: 0; }
+.has-custom-h[data-block-type=image] figure img { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-height: none !important; object-fit: cover; }
+.has-custom-h[data-block-type=image] figure figcaption { flex: 0 0 auto; }
+
+/* Video: player follows the box instead of a fixed 16:9 */
+.has-custom-h[data-block-type=video] .aspect-video { aspect-ratio: auto !important; height: 100%; }
+.has-custom-h[data-block-type=video] .group\/vid { display: flex; flex-direction: column; }
+.has-custom-h[data-block-type=video] .group\/vid > .relative { flex: 1 1 0; min-height: 0; }
+.has-custom-h[data-block-type=video] .group\/vid iframe,
+.has-custom-h[data-block-type=video] .group\/vid video { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Progress bar: thicker bar as the block gets taller */
+.has-custom-h[data-block-type=progress] > .block-content > div > :first-child { justify-content: space-between; }
+.has-custom-h[data-block-type=progress] .h-3 { height: clamp(12px, calc(var(--blk-h, 120px) * 0.22), 72px) !important; }
+
+/* Quote / callout: fill the height */
+.has-custom-h[data-block-type=callout] > .block-content > div,
+.has-custom-h[data-block-type=quote] > .block-content > div { height: 100%; }
+
+/* Text-like blocks: the editable area fills the whole box so clicking anywhere edits it */
+.has-custom-h > .block-content > [contenteditable] { overflow: auto; }
+
+/* Hidden block controls must not swallow clicks meant for a neighbour's resize handle */
+.block-gutter, .block-actions { pointer-events: none; }
+.group\/block:hover > .block-gutter, .group\/block:hover > .block-actions,
+.group\/block:focus-within > .block-gutter, .group\/block:focus-within > .block-actions { pointer-events: auto; }

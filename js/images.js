@@ -137,6 +137,7 @@
             const block = page?.blocks.find(b => b.id === blockId);
             if (!block) return;
             block.width = width;
+            block.layoutW = null; // picking a preset replaces any custom pixel width
             touchPage(page);
             renderBlocks();
         }

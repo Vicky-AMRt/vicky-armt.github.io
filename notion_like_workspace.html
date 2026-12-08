@@ -84,6 +84,70 @@
         .cover-slate { background: linear-gradient(135deg, #606c88 0%, #3f4c6b 100%); }
         .cover-ocean { background: linear-gradient(135deg, #0093E9 0%, #80D0C7 100%); }
         .cover-lavender { background: linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%); }
+/* =========================================================================
+   Free block resizing (width + height of any block)
+   ========================================================================= */
+
+/* Resize handles: right edge, bottom edge and bottom-right corner */
+.block-resize-handle { position: absolute; z-index: 15; touch-action: none; opacity: 0; transition: opacity .12s, background-color .12s; }
+.group:hover > .block-resize-handle,
+.block-resizing > .block-resize-handle { opacity: 1; }
+.block-resize-e  { top: 0; bottom: 0; right: -5px; width: 10px; }
+.block-resize-s  { left: 0; right: 0; bottom: -5px; height: 10px; }
+.block-resize-se { right: -7px; bottom: -7px; width: 16px; height: 16px; z-index: 16; }
+.block-resize-e:hover, .block-resize-s:hover, .block-resizing > .block-resize-e, .block-resizing > .block-resize-s { background: rgba(99, 102, 241, .35); border-radius: 9999px; }
+.block-resize-se::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px;
+    border-right: 2px solid #6366f1; border-bottom: 2px solid #6366f1; border-bottom-right-radius: 3px; }
+.block-resizing { outline: 2px solid rgba(99, 102, 241, .6); outline-offset: 1px; user-select: none; }
+.block-size-badge { position: absolute; right: 0; bottom: -26px; z-index: 30; padding: 2px 8px; border-radius: 6px;
+    background: #18181b; color: #fff; font: 500 11px/1.4 'JetBrains Mono', monospace; pointer-events: none; white-space: nowrap; }
+
+/* A hovered block rises above its neighbours so its toolbar/handles are reachable */
+[data-block-id]:hover { z-index: 5 !important; }
+.block-resizing { z-index: 6 !important; }
+
+/* Sized blocks: the side controls float over the block instead of reserving width,
+   so a block can be as narrow as you like. */
+.block-sized { align-items: stretch !important; gap: 0 !important; }
+.dark .block-sized > .block-content { min-width: 0; overflow: auto; }
+.block-sized > .block-content > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+
+/* Custom height: content fills the box, extra content scrolls */
+.has-custom-h > .block-content { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.has-custom-h > .block-content > * { flex: 1 1 auto; min-height: 0; }
+/* widgets (wrapper div -> card) stretch their card to the full height */
+.has-custom-h:is([data-block-type=image],[data-block-type=progress],[data-block-type=calendar],[data-block-type=database],
+                 [data-block-type=link],[data-block-type=video],[data-block-type=countdown],[data-block-type=daycounter],
+                 [data-block-type=code]) > .block-content > div { display: flex; flex-direction: column; }
+.has-custom-h:is([data-block-type=image],[data-block-type=progress],[data-block-type=calendar],[data-block-type=database],
+                 [data-block-type=link],[data-block-type=video],[data-block-type=countdown],[data-block-type=daycounter]) > .block-content > div > :first-child { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.has-custom-h[data-block-type=code] > .block-content > div > [contenteditable] { flex: 1 1 auto; overflow: auto; }
+
+/* Images: fill the box exactly, cropping to cover */
+.has-custom-w[data-block-type=image] figure { max-width: none !important; width: 100% !important; margin: 0 !important; }
+.has-custom-h[data-block-type=image] figure { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.has-custom-h[data-block-type=image] figure > div.relative { flex: 1 1 0; min-height: 0; }
+.has-custom-h[data-block-type=image] figure img { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-height: none !important; object-fit: cover; }
+.has-custom-h[data-block-type=image] figure figcaption { flex: 0 0 auto; }
+
+/* Video: player follows the box instead of a fixed 16:9 */
+.has-custom-h[data-block-type=video] .aspect-video { aspect-ratio: auto !important; height: 100%; }
+.has-custom-h[data-block-type=video] .group\/vid { display: flex; flex-direction: column; }
+.has-custom-h[data-block-type=video] .group\/vid > .relative { flex: 1 1 0; min-height: 0; }
+.has-custom-h[data-block-type=video] .group\/vid iframe,
+.has-custom-h[data-block-type=video] .group\/vid video { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Progress bar: thicker bar as the block gets taller */
+.has-custom-h[data-block-type=progress] > .block-content > div > :first-child { justify-content: space-between; }
+.has-custom-h[data-block-type=progress] .h-3 { height: clamp(12px, calc(var(--blk-h, 120px) * 0.22), 72px) !important; }
+
+/* Quote / callout: fill the height */
+.has-custom-h[data-block-type=callout] > .block-content > div,
+.has-custom-h[data-block-type=quote] > .block-content > div { height: 100%; }
+
+/* Text-like blocks: the editable area fills the whole box so clicking anywhere edits it */
+.has-custom-h > .block-content > [contenteditable] { overflow: auto; }
+
     </style>
 </head>
 <body class="bg-notion-bg text-notion-text dark:bg-notion-darkBg dark:text-notion-darkText font-sans antialiased selection:bg-blue-200 dark:selection:bg-blue-900/50 transition-colors duration-150 overflow-hidden h-screen flex">
@@ -1375,6 +1439,10 @@
             const container = document.getElementById('blocks-container');
             if (!page || !container) return;
 
+            // Rebuilding the canvas briefly collapses its height; remember the scroll position so the page doesn't jump.
+            const scroller = document.getElementById('editor-scroll-container');
+            const savedScrollTop = scroller ? scroller.scrollTop : 0;
+
             container.innerHTML = '';
             container.classList.remove('space-y-2');
             container.style.display = 'grid';
@@ -1395,6 +1463,7 @@
                 const wrapper = document.createElement('div');
                 wrapper.className = 'group relative flex items-start gap-1 py-0.5 rounded-md transition-colors min-w-0';
                 wrapper.dataset.blockId = block.id;
+                wrapper.dataset.blockType = block.type;
                 applyBlockCanvasPlacement(wrapper, block);
 
                 // Hover Block Action Controls (+ Insert Below, Move Up, Move Down, Duplicate, Delete)
@@ -1422,6 +1491,9 @@
                     <button onclick="setBlockLayoutWidth('${block.id}', 'third')" title="One-third width" class="p-0.5 ${block.layoutWidth === 'third' ? 'text-indigo-600' : 'text-notion-muted'}">
                         <i data-lucide="columns-3" class="w-3 h-3"></i>
                     </button>
+                    ${(Number.isFinite(block.layoutW) || Number.isFinite(block.layoutH)) ? `<button onclick="resetBlockSize('${block.id}', 'both')" title="Reset size (auto)" class="p-0.5 text-notion-muted hover:text-notion-text dark:hover:text-notion-darkText rounded hover:bg-notion-hover dark:hover:bg-notion-darkHover">
+                        <i data-lucide="minimize-2" class="w-3 h-3"></i>
+                    </button>` : ''}
                     <button onclick="duplicateBlock('${block.id}')" title="Duplicate block" class="p-0.5 text-notion-muted hover:text-notion-text dark:hover:text-notion-darkText rounded hover:bg-notion-hover dark:hover:bg-notion-darkHover">
                         <i data-lucide="copy" class="w-3 h-3"></i>
                     </button>
@@ -1433,11 +1505,32 @@
 
                 // Block Content Renderer
                 const contentEl = buildBlockContentElement(block, numberedCounter);
-                wrapper.appendChild(contentEl);
+                const contentWrap = document.createElement('div');
+                contentWrap.className = 'block-content flex-1 min-w-0';
+                contentWrap.appendChild(contentEl);
+                wrapper.appendChild(contentWrap);
+                if (window.innerWidth >= 768) {
+                    [['e', 'ew-resize', 'Drag to change width (double-click to reset)'],
+                     ['s', 'ns-resize', 'Drag to change height (double-click to reset)'],
+                     ['se', 'nwse-resize', 'Drag to resize (Shift keeps proportions, double-click to reset)']].forEach(([edge, cursor, title]) => {
+                        const handle = document.createElement('div');
+                        handle.className = `block-resize-handle block-resize-${edge}`;
+                        handle.title = title;
+                        handle.style.cursor = cursor;
+                        handle.addEventListener('pointerdown', (ev) => startBlockResize(ev, block.id, edge));
+                        handle.addEventListener('dblclick', (ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            resetBlockSize(block.id, edge === 'e' ? 'w' : edge === 's' ? 'h' : 'both');
+                        });
+                        wrapper.appendChild(handle);
+                    });
+                }
                 container.appendChild(wrapper);
             });
 
             updateBlockCanvasExtent(container);
+            if (scroller && scroller.scrollTop !== savedScrollTop) scroller.scrollTop = savedScrollTop;
             lucide.createIcons();
             updateAllCountdowns();
         }
@@ -2002,6 +2095,7 @@
             const block = page?.blocks.find(b => b.id === blockId);
             if (!block) return;
             block.width = widthMode;
+            block.layoutW = null; // picking a preset replaces any custom pixel width
             touchPage(page);
             renderBlocks();
         }
@@ -2935,11 +3029,35 @@
             renderBlocks();
         }
 
+        // ---- Custom block size (free resize) -------------------------------------------------
+        const BLOCK_MIN_WIDTH = 40;
+        const BLOCK_MIN_HEIGHT = 24;
+
+        function getBlockCustomSize(block) {
+            const w = Number(block.layoutW);
+            const h = Number(block.layoutH);
+            return {
+                w: Number.isFinite(w) && w > 0 ? w : null,
+                h: Number.isFinite(h) && h > 0 ? h : null
+            };
+        }
+
+        function getBlockWidthCss(block, canvasWidth) {
+            const custom = getBlockCustomSize(block);
+            if (custom.w) return `${canvasWidth ? Math.min(custom.w, canvasWidth) : custom.w}px`;
+            const span = { full: 12, half: 6, third: 4 }[block.layoutWidth] || 12;
+            return span === 12 ? '100%' : `calc((100% - 16px) * ${span / 12})`;
+        }
+
         function applyBlockCanvasPlacement(element, block) {
             const spanByWidth = { full: 12, half: 6, third: 4 };
             const span = spanByWidth[block.layoutWidth] || 12;
+            const custom = getBlockCustomSize(block);
             const isFreePositioned = block.layoutPositioned === true && Number.isFinite(block.layoutX) && Number.isFinite(block.layoutY);
+            element.style.height = '';
+            element.style.justifySelf = '';
             if (window.innerWidth < 768) {
+                // Phones keep the stacked, full-width layout; custom sizes only apply on desktop.
                 element.style.position = 'relative';
                 element.style.left = 'auto';
                 element.style.top = 'auto';
@@ -2947,23 +3065,33 @@
                 element.style.gridColumn = 'span 12 / span 12';
                 element.style.zIndex = '';
             } else if (isFreePositioned) {
+                const canvasWidth = element.parentElement?.clientWidth || document.getElementById('blocks-container')?.clientWidth || 0;
                 element.style.position = 'absolute';
                 element.style.top = `${Math.max(0, block.layoutY)}px`;
-                element.style.width = span === 12 ? '100%' : `calc((100% - 16px) * ${span / 12})`;
+                element.style.width = getBlockWidthCss(block, canvasWidth);
+                if (custom.h) element.style.height = `${custom.h}px`;
                 element.style.gridColumn = 'auto';
                 element.style.zIndex = '1';
-                const canvasWidth = element.parentElement?.clientWidth || document.getElementById('blocks-container')?.clientWidth || 0;
-                const blockWidth = element.offsetWidth || canvasWidth * span / 12;
+                const blockWidth = custom.w ? Math.min(custom.w, canvasWidth) : (element.offsetWidth || canvasWidth * span / 12);
                 const maxLeft = Math.max(0, canvasWidth - blockWidth);
                 element.style.left = `${Math.min(maxLeft, Math.max(0, block.layoutX))}px`;
             } else {
                 element.style.position = 'relative';
                 element.style.left = 'auto';
                 element.style.top = 'auto';
-                element.style.width = 'auto';
+                element.style.width = custom.w ? `${custom.w}px` : 'auto';
+                element.style.maxWidth = '100%';
+                if (custom.w) element.style.justifySelf = 'start';
+                if (custom.h) element.style.height = `${custom.h}px`;
                 element.style.gridColumn = `span ${span} / span ${span}`;
                 element.style.zIndex = '';
             }
+            const sizedOnDesktop = window.innerWidth >= 768 && (custom.w || custom.h);
+            element.classList.toggle('block-sized', Boolean(sizedOnDesktop));
+            element.classList.toggle('has-custom-h', Boolean(window.innerWidth >= 768 && custom.h));
+            element.classList.toggle('has-custom-w', Boolean(window.innerWidth >= 768 && custom.w));
+            if (custom.h) element.style.setProperty('--blk-h', `${custom.h}px`);
+            else element.style.removeProperty('--blk-h');
         }
 
         function updateBlockCanvasExtent(container) {
@@ -3042,9 +3170,149 @@
             const block = page?.blocks.find(item => item.id === blockId);
             if (!block || !['full', 'half', 'third'].includes(width)) return;
             block.layoutWidth = width;
+            block.layoutW = null; // choosing a preset replaces any custom pixel width
             renderBlocks();
             resolveFreeBlockPosition(block, page, document.getElementById('blocks-container'));
             updateBlockCanvasExtent(document.getElementById('blocks-container'));
+            touchPage(page);
+        }
+
+        // After a block is resized, push any block that is now in its way further down (the layout adapts around it).
+        function resolveCanvasOverlaps(page, container, pinnedId) {
+            if (window.innerWidth < 768 || !page || !container) return false;
+            const items = page.blocks.filter(b => b.layoutPositioned === true).map(b => {
+                const el = container.querySelector(`[data-block-id="${b.id}"]`);
+                return el ? { block: b, el, x: Number(b.layoutX) || 0, y: Number(b.layoutY) || 0, w: el.offsetWidth, h: el.offsetHeight } : null;
+            }).filter(Boolean);
+            const pinned = items.find(item => item.block.id === pinnedId);
+            const placed = pinned ? [pinned] : [];
+            const rest = items.filter(item => item !== pinned).sort((a, b) => a.y - b.y || a.x - b.x);
+            let changed = false;
+
+            rest.forEach(item => {
+                let moved = true;
+                for (let guard = 0; moved && guard <= items.length + 2; guard++) {
+                    moved = false;
+                    for (const other of placed) {
+                        const overlaps = item.x < other.x + other.w && item.x + item.w > other.x &&
+                            item.y < other.y + other.h && item.y + item.h > other.y;
+                        if (overlaps) {
+                            item.y = other.y + other.h + 8;
+                            moved = true;
+                        }
+                    }
+                }
+                placed.push(item);
+                if (Math.round(item.y) !== Math.round(Number(item.block.layoutY) || 0)) {
+                    item.block.layoutY = Math.round(item.y);
+                    item.el.style.top = `${item.block.layoutY}px`;
+                    changed = true;
+                }
+            });
+            if (changed) updateBlockCanvasExtent(container);
+            return changed;
+        }
+
+        // ---- Free resize of any block (width and/or height) -----------------------------------
+        let blockResizeState = null;
+
+        function startBlockResize(event, blockId, edge) {
+            if (event.button !== 0 || window.innerWidth < 768) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const page = getActivePage();
+            const canvas = document.getElementById('blocks-container');
+            if (!page || !canvas) return;
+            initializeFreeCanvasPositions(page, canvas);
+            const block = page.blocks.find(item => item.id === blockId);
+            const element = canvas.querySelector(`[data-block-id="${blockId}"]`);
+            if (!block || !element) return;
+
+            const badge = document.createElement('div');
+            badge.className = 'block-size-badge';
+            element.appendChild(badge);
+            element.style.zIndex = '3';
+            element.classList.add('block-resizing');
+            try { event.target.setPointerCapture(event.pointerId); } catch { /* not critical */ }
+
+            blockResizeState = {
+                blockId, pageId: page.id, edge, canvas, element, badge,
+                pointerId: event.pointerId,
+                startX: event.clientX, startY: event.clientY,
+                startW: element.offsetWidth, startH: element.offsetHeight,
+                left: parseFloat(element.style.left) || 0,
+                width: element.offsetWidth, height: element.offsetHeight,
+                moved: false
+            };
+            document.addEventListener('pointermove', moveBlockResize);
+            document.addEventListener('pointerup', finishBlockResize, { once: true });
+            document.addEventListener('pointercancel', finishBlockResize, { once: true });
+        }
+
+        function moveBlockResize(event) {
+            const s = blockResizeState;
+            if (!s || event.pointerId !== s.pointerId) return;
+            const dx = event.clientX - s.startX;
+            const dy = event.clientY - s.startY;
+            const changesW = s.edge.includes('e');
+            const changesH = s.edge.includes('s');
+            const maxW = Math.max(BLOCK_MIN_WIDTH, s.canvas.clientWidth - s.left);
+
+            let w = changesW ? s.startW + dx : s.startW;
+            let h = changesH ? s.startH + dy : s.startH;
+            if (event.shiftKey && changesW && changesH && s.startH > 0) {
+                // Keep the original proportions (handy for photos and videos)
+                const ratio = s.startW / s.startH;
+                if (Math.abs(dx) / s.startW >= Math.abs(dy) / s.startH) h = w / ratio;
+                else w = h * ratio;
+            }
+            w = Math.min(maxW, Math.max(BLOCK_MIN_WIDTH, w));
+            h = Math.max(BLOCK_MIN_HEIGHT, h);
+
+            if (changesW) s.element.style.width = `${w}px`;
+            if (changesH) {
+                s.element.style.height = `${h}px`;
+                s.element.style.setProperty('--blk-h', `${h}px`);
+            }
+            s.element.classList.add('block-sized');
+            if (changesW) s.element.classList.add('has-custom-w');
+            if (changesH) s.element.classList.add('has-custom-h');
+            s.width = w;
+            s.height = h;
+            s.moved = true;
+            s.badge.textContent = `${Math.round(s.element.offsetWidth)} × ${Math.round(s.element.offsetHeight)}`;
+            updateBlockCanvasExtent(s.canvas);
+        }
+
+        function finishBlockResize(event) {
+            const s = blockResizeState;
+            if (!s || (event?.pointerId !== undefined && event.pointerId !== s.pointerId)) return;
+            document.removeEventListener('pointermove', moveBlockResize);
+            blockResizeState = null;
+            const page = getActivePage();
+            const block = page?.id === s.pageId ? page.blocks.find(item => item.id === s.blockId) : null;
+            s.badge.remove();
+            s.element.classList.remove('block-resizing');
+            if (block && s.moved) {
+                // Only lock a dimension that was really dragged (a sideways drag keeps the height automatic)
+                if (s.edge.includes('e') && Math.abs(s.width - s.startW) >= 3) block.layoutW = Math.round(s.width);
+                if (s.edge.includes('s') && Math.abs(s.height - s.startH) >= 3) block.layoutH = Math.round(s.height);
+                renderBlocks();
+                resolveCanvasOverlaps(page, s.canvas, block.id);
+                touchPage(page);
+            } else {
+                // A plain click (no drag): change nothing and don't rebuild, so a double-click can still reach the handle.
+                s.element.style.zIndex = block?.layoutPositioned === true ? '1' : '';
+            }
+        }
+
+        function resetBlockSize(blockId, which = 'both') {
+            const page = getActivePage();
+            const block = page?.blocks.find(item => item.id === blockId);
+            if (!block) return;
+            if (which === 'w' || which === 'both') block.layoutW = null;
+            if (which === 'h' || which === 'both') block.layoutH = null;
+            renderBlocks();
             touchPage(page);
         }
 
@@ -3069,8 +3337,7 @@
             const top = Number.isFinite(block.layoutY) ? block.layoutY : elementRect.top - canvasRect.top + canvas.scrollTop;
             element.style.position = 'absolute';
             element.style.top = `${top}px`;
-            const span = { full: 12, half: 6, third: 4 }[block.layoutWidth] || 12;
-            element.style.width = span === 12 ? '100%' : `calc((100% - 16px) * ${span / 12})`;
+            element.style.width = getBlockWidthCss(block, canvas.clientWidth);
             element.style.gridColumn = 'auto';
             element.style.zIndex = '2';
             const maxLeft = Math.max(0, canvas.clientWidth - element.offsetWidth);
