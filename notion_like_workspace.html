@@ -2467,6 +2467,75 @@
             return { pct, completed, total, startDate, targetDate, fractionLabel: `${completed} / ${total} days` };
         }
 
+        function getPageTaskSummary(page, includeDbTasks = true) {
+            if (!page || !Array.isArray(page.blocks)) return { completed: 0, total: 0, todoCount: 0, dbRowCount: 0 };
+            let completed = 0;
+            let total = 0;
+            let todoCount = 0;
+            let dbRowCount = 0;
+
+            page.blocks.forEach(block => {
+                if (block.type === 'todo') {
+                    todoCount++;
+                    total++;
+                    if (block.checked) completed++;
+                } else if (includeDbTasks && block.type === 'database' && Array.isArray(block.rows)) {
+                    const statusIndex = (block.columns || []).findIndex(column => column.toLowerCase().includes('status'));
+                    block.rows.forEach(row => {
+                        dbRowCount++;
+                        total++;
+                        const status = statusIndex >= 0 ? (row.cells[statusIndex] || '') : '';
+                        if (['done', 'completed'].includes(status.trim().toLowerCase())) completed++;
+                    });
+                }
+            });
+
+            return { completed, total, todoCount, dbRowCount };
+        }
+
+        function getAvailableTasksForProgress(activePage) {
+            const tasks = [];
+            if (!activePage) return tasks;
+
+            const collectFromPage = (page, isCurrentPage) => {
+                (page.blocks || []).forEach(block => {
+                    if (block.type === 'todo') {
+                        tasks.push({
+                            key: `todo:${block.id}`,
+                            kind: 'todo',
+                            label: stripHtmlText(block.content).trim() || 'Untitled task',
+                            completed: Boolean(block.checked),
+                            isCurrentPage,
+                            sourceLabel: isCurrentPage ? 'This page' : `${page.icon || '📄'} ${page.title || 'Untitled'}`
+                        });
+                    } else if (block.type === 'database' && Array.isArray(block.rows)) {
+                        const columns = block.columns || [];
+                        const statusIndex = columns.findIndex(column => column.toLowerCase().includes('status'));
+                        block.rows.forEach((row, rowIndex) => {
+                            const status = statusIndex >= 0 ? (row.cells[statusIndex] || '') : '';
+                            const completed = ['done', 'completed'].includes(status.trim().toLowerCase());
+                            const title = (row.cells || []).find((cell, index) => index !== statusIndex && (cell || '').trim());
+                            tasks.push({
+                                key: `db:${block.id}:${row.id}`,
+                                kind: 'database',
+                                label: (title || `Row ${rowIndex + 1}`).trim(),
+                                completed,
+                                statusText: status || 'Not Started',
+                                isCurrentPage,
+                                sourceLabel: isCurrentPage ? 'Table row' : `${page.icon || '📄'} ${page.title || 'Untitled'} (Table)`
+                            });
+                        });
+                    }
+                });
+            };
+
+            collectFromPage(activePage, true);
+            (workspaceState.pages || []).forEach(page => {
+                if (page.id !== activePage.id) collectFromPage(page, false);
+            });
+            return tasks;
+        }
+
         function buildProgressWidget(block) {
             const container = document.createElement('div');
             container.className = 'my-3';
@@ -3267,5 +3336,6 @@
             startDateProgressTicker();
         });
     </script>
+    <script src="./js/progress-bar.js"></script>
 </body>
 </html>
