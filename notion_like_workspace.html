@@ -2758,6 +2758,127 @@
             renderBlocks();
         }
 
+        function insertBlockAfter(targetBlockId, type = 'text') {
+            const page = getActivePage();
+            if (!page) return;
+            const idx = page.blocks.findIndex(block => block.id === targetBlockId);
+            const newBlock = createBlockObject(type);
+            if (idx === -1) page.blocks.push(newBlock);
+            else page.blocks.splice(idx + 1, 0, newBlock);
+            touchPage(page);
+            renderBlocks();
+            focusBlock(newBlock.id, 'start');
+        }
+
+        function focusBlock(blockId, caretPosition = 'end') {
+            setTimeout(() => {
+                const editable = document.querySelector(`[data-editable-block-id="${blockId}"]`);
+                if (!editable) return;
+                editable.focus();
+                try {
+                    const range = document.createRange();
+                    const selection = window.getSelection();
+                    range.selectNodeContents(editable);
+                    range.collapse(caretPosition === 'start');
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                } catch {
+                    // Ignore selection errors on empty elements.
+                }
+            }, 15);
+        }
+
+        function handleBlockInput(blockId, editable) {
+            const page = getActivePage();
+            const block = page?.blocks.find(item => item.id === blockId);
+            if (!block) return;
+
+            block.content = editable.innerHTML;
+            touchPage(page);
+
+            const plainText = (editable.innerText || '').replace(/^\s+/, '');
+            if (plainText.startsWith('/')) {
+                openSlashMenu(blockId, editable, plainText.slice(1).trim().toLowerCase());
+            } else if (slashMenuState.open && slashMenuState.blockId === blockId) {
+                closeSlashMenu();
+            }
+        }
+
+        function handleBlockKeydown(event, blockId) {
+            const page = getActivePage();
+            if (!page) return;
+            const idx = page.blocks.findIndex(block => block.id === blockId);
+            const block = page.blocks[idx];
+            if (!block) return;
+
+            if (slashMenuState.open && slashMenuState.blockId === blockId) {
+                const filtered = getFilteredSlashCommands();
+                if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    if (filtered.length) {
+                        slashMenuState.selectedIndex = (slashMenuState.selectedIndex + 1) % filtered.length;
+                        renderSlashMenuItems();
+                    }
+                    return;
+                }
+                if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    if (filtered.length) {
+                        slashMenuState.selectedIndex = (slashMenuState.selectedIndex - 1 + filtered.length) % filtered.length;
+                        renderSlashMenuItems();
+                    }
+                    return;
+                }
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    if (filtered.length) applySlashCommand(filtered[slashMenuState.selectedIndex].type);
+                    else closeSlashMenu();
+                    return;
+                }
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    closeSlashMenu();
+                    return;
+                }
+            }
+
+            if (event.key === 'Enter' && !event.shiftKey && block.type !== 'code') {
+                event.preventDefault();
+                const continueListTypes = ['todo', 'bullet', 'numbered'];
+                const hasContent = stripHtmlText(block.content).trim();
+                const nextType = continueListTypes.includes(block.type) && hasContent ? block.type : 'text';
+
+                if (continueListTypes.includes(block.type) && !hasContent) {
+                    block.type = 'text';
+                    touchPage(page);
+                    renderBlocks();
+                    focusBlock(block.id, 'start');
+                    return;
+                }
+
+                insertBlockAfter(block.id, nextType);
+                return;
+            }
+
+            const cleanedText = stripHtmlText(block.content).replace(/\u200B/g, '').trim();
+            if (event.key === 'Backspace' && cleanedText.length === 0) {
+                event.preventDefault();
+                closeSlashMenu();
+                if (block.type !== 'text') {
+                    block.type = 'text';
+                    touchPage(page);
+                    renderBlocks();
+                    focusBlock(block.id, 'start');
+                } else if (idx > 0) {
+                    const previousBlock = page.blocks[idx - 1];
+                    page.blocks.splice(idx, 1);
+                    touchPage(page);
+                    renderBlocks();
+                    focusBlock(previousBlock.id, 'end');
+                }
+            }
+        }
+
         function openSlashMenu(blockId, anchorEl, query) {
             slashMenuState.open = true;
             slashMenuState.blockId = blockId;
